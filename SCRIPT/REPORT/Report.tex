@@ -1,0 +1,612 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\geometry{left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue}
+\usepackage{enumitem}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.8ex plus 0.2ex}
+
+\title{A Machine Learning Approach to Tuberculosis Programmatic Analysis in Rwanda (2023--2024): \\ Epidemiology, Treatment Outcomes, and Predictive Modeling}
+\author{TB Deep Analysis Team}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This report presents a comprehensive analysis of 8,540 tuberculosis (TB) cases notified in Rwanda between 2023 and 2024. Data were extracted from the national TB surveillance system and cleaned to address implausible dates, missing values, and inconsistent coding. The analysis covers epidemiological patterns, clinical presentation, treatment outcomes, high‑risk groups, contact tracing and TB preventive treatment (TPT) cascades, predictive modeling for death, loss to follow‑up (LTFU), and HIV co‑infection, as well as geospatial and diagnostic delay clustering.
+
+Key findings include a stable annual case load (≈3,400 cases/year), a strong male predominance (73.5\%), and a bimodal seasonal peak in April and August. Bacteriological confirmation was achieved in 72.6\% of cases, with pulmonary TB accounting for 85.3\%. Overall treatment success (cured+completed) was only 30.9\%, far below the WHO target of $\ge 90\%$, with 45.2\% of outcomes unknown. Mortality was 4.7\%, and LTFU was 1.9\%. Prisoners (15.3\% of cases) had better success (36.8\%), while HIV‑positive patients (13.6\%) had worse outcomes (success 26.1\%, mortality 10.4\%). TPT coverage was excellent among under‑5 contacts (93.4\%) but very low among adults (6.9\%). Predictive models (LightGBM) achieved AUCs of 0.794 (death), 0.724 (LTFU), and 0.717 (HIV), with age, nutritional status, and CHW follow‑up as top predictors. District clustering identified three groups, one with markedly high mortality (8.2\%). Urgent programmatic interventions are needed to improve outcome documentation, expand adult TPT, and reduce mortality in high‑risk districts.
+
+\emph{Additionally, this report introduces the TB Smart Decision Support System (TB‑SDSS) currently under development – an intelligent, real‑time dashboard that automates data ingestion, analytics, ML‑based risk scoring, early warning alerts, and WHO‑compliant reporting.}
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Introduction}
+Tuberculosis remains a leading cause of infectious disease mortality in low‑ and middle‑income countries. Rwanda has made significant progress in TB control, yet detailed programmatic analyses are essential to identify gaps and tailor interventions. This report synthesizes a deep analysis of routine TB surveillance data from 2023–2024, focusing on:
+
+\begin{itemize}
+    \item Epidemiological trends (age, sex, geography, seasonality)
+    \item Clinical and diagnostic characteristics
+    \item Treatment outcomes and their determinants
+    \item Performance of contact tracing and TB preventive treatment (TPT)
+    \item Predictive modeling for death, LTFU, and HIV co‑infection
+    \item Geospatial and diagnostic delay clustering
+\end{itemize}
+
+\section{Data Source and Cleaning}
+\subsection{Original Dataset}
+The raw dataset contained 8,549 records and 96 columns, including patient demographics, clinical variables, diagnostic results, treatment details, and contact tracing information. After renaming columns for clarity, key variables were \texttt{facility}, \texttt{date\_notified}, \texttt{age}, \texttt{sex}, \texttt{treatment\_outcome}, \texttt{hiv\_status}, \texttt{drug\_sensitivity}, and contact/TPT fields.
+
+\subsection{Data Quality Interventions}
+Several cleaning steps were performed:
+\begin{itemize}
+    \item \textbf{Implausible enrollment years:} 9 records with years 1971, 1990, 1997, 2021, or 2022 were removed because they represented date‑of‑birth entries or pre‑programme periods. The final analytic dataset comprised 8,540 cases (2023–2024).
+    \item \textbf{Missing treatment start date:} \texttt{date\_treatment\_start} was entirely missing; \texttt{date\_notified} was used as a proxy (same day treatment initiation common in Rwandan TB programs).
+    \item \textbf{Standardised age groups:} Raw categories (e.g., “25-34 years”) were recoded into consistent bins: 0–4, 5–14, 15–24, 25–34, 35–44, 45–54, 55–64, 65+.
+    \item \textbf{Derived year/month/quarter:} Missing values (20.7\%) were filled using \texttt{date\_xpert\_collected}.
+\end{itemize}
+
+\subsection{Final Dataset Composition}
+\begin{table}[h]
+\centering
+\caption{Overview of cleaned dataset}
+\begin{tabular}{|l|r|}
+\hline
+\textbf{Parameter} & \textbf{Value} \\
+\hline
+Total cases (2023–2024) & 8,540 \\
+Number of districts & 30 \\
+Number of health facilities & 536 \\
+Male / Female / Unknown & 6,278 (73.5\%) / 2,261 (26.5\%) / 1 (0.0\%) \\
+Median age (years) & 36.0 \\
+Mean age (years) & 37.7 \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Epidemiological Profile}
+
+\subsection{Age and Sex Distribution}
+The age‑sex pyramid (Figure~\ref{fig:age_sex}) shows a strong male predominance across all age groups, especially among adults aged 25–54 years (M:F ratio up to 4.3). Children under 5 years accounted for 7.2\% of cases, and those aged 5–14 years only 1.7\%.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.8\textwidth]{age_sex_pyramid.png}
+\caption{Age‑Sex Pyramid of TB Cases (2023–2024). Male bars to the right, female to the left.}
+\label{fig:age_sex}
+\end{figure}
+
+The age-sex pyramid (Figure~\ref{fig:age_sex}) reveals a strong male predominance across all adult age groups, with the male-to-female ratio peaking at 4.3 in the 35–44 years bracket. Children under 5 years account for 7.2\% of cases, while the 5–14 years group represents only 1.7\%. The highest case counts occur in economically active ages (25–54 years), highlighting the potential impact of TB on workforce productivity.
+
+\subsection{Geographic Distribution}
+Cases were concentrated in urban districts. The top five districts (Table~\ref{tab:topdistricts}) accounted for 44.8\% of all notifications.
+
+\begin{table}[h]
+\centering
+\caption{Top 5 districts by TB case count}
+\begin{tabular}{|l|r|r|}
+\hline
+\textbf{District} & \textbf{Cases} & \textbf{Cumulative \%} \\
+\hline
+Nyarugenge & 903 & 10.6 \\
+Rwamagana & 771 & 19.6 \\
+Gasabo & 738 & 28.2 \\
+Rubavu & 736 & 36.8 \\
+Kicukiro & 686 & 44.8 \\
+\hline
+\end{tabular}
+\label{tab:topdistricts}
+\end{table}
+
+\subsection{Seasonality and Annual Trends}
+Case notifications were stable between 2023 (3,411) and 2024 (3,364). A bimodal seasonal pattern emerged with peaks in April and August, coinciding with the end of dry seasons. Quarterly analysis confirmed Q1 and Q3 as higher‑burden periods (Figure~\ref{fig:monthly_cases}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{monthly_cases_2023_2024.png}
+\caption{Monthly TB case notifications by year (2023 vs 2024). Note incomplete recording in Jan–Jun 2023.}
+\label{fig:monthly_cases}
+\end{figure}
+
+The monthly case notifications (Figure~\ref{fig:monthly_cases}) show a marked increase from July 2023 onward, reflecting the start of complete reporting. In 2024, a bimodal seasonal pattern is observed with peaks in April and August, and troughs in June and December. This suggests that TB transmission may be influenced by seasonal factors, with the highest notification burden occurring during the dry-to-rainy transition periods.
+
+\section{Clinical Characteristics}
+
+\subsection{Bacteriological Confirmation and Site of Disease}
+\begin{itemize}
+    \item \textbf{Bacteriologically confirmed:} 6,196 (72.6\%)
+    \item \textbf{Clinically diagnosed:} 2,344 (27.4\%)
+    \item \textbf{Pulmonary TB:} 7,283 (85.3\%)
+    \item \textbf{Extra‑pulmonary TB (EPTB):} 1,257 (14.7\%)
+\end{itemize}
+Among EPTB, the most common forms were pleural TB (545), lymphadenitis (160), skeletal TB (115), and miliary TB (113).
+
+\subsection{Drug Sensitivity}
+The vast majority of cases were drug‑susceptible (DS‑TB: 8,448, 98.9\%). Drug‑resistant TB (DR‑TB) was identified in 92 cases (1.1\%).
+
+\subsection{Diagnostic Cascade}
+Among all cases, 6,196 had bacteriological confirmation. The main diagnostic methods were:
+\begin{itemize}
+    \item Xpert MTB/RIF positive: 6,494 (76.0\% of total cases)
+    \item Smear positive: 1,385 (16.2\%)
+    \item Culture positive: 35 (0.4\%)
+    \item TB LAM positive: 56 (0.7\%)
+\end{itemize}
+Culture and LAM were markedly underused.
+
+\section{Treatment Outcomes}
+
+\subsection{Overall Outcomes}
+Treatment outcomes are summarised in Table~\ref{tab:outcomes}. The treatment success rate (cured + completed) was only 30.9\%, with an alarming 45.2\% of outcomes recorded as “Unknown”.
+
+\begin{table}[h]
+\centering
+\caption{Treatment outcomes (N=8,540)}
+\begin{tabular}{l r r}
+\toprule
+\textbf{Outcome} & \textbf{Cases} & \textbf{Percentage} \\
+\midrule
+Unknown & 3,860 & 45.2 \\
+Cured & 2,636 & 30.9 \\
+Completed & 1,397 & 16.4 \\
+Died & 404 & 4.7 \\
+Lost to follow‑up & 164 & 1.9 \\
+Not evaluated & 51 & 0.6 \\
+Failure & 28 & 0.3 \\
+\bottomrule
+\end{tabular}
+\label{tab:outcomes}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.65\textwidth]{treatment_outcomes_pie.png}
+\caption{Treatment outcomes among TB cases (N=8,540). Unknown outcomes account for 45.2\%, cured 30.9\%, completed 16.4\%, died 4.7\%, lost to follow-up 1.9\%, not evaluated 0.6\%, and failure 0.3\%.}
+\label{fig:treatment_outcomes}
+\end{figure}
+
+\subsection{Outcomes by Age and Sex}
+Success rates declined with age, from 36.4\% (15–24 years) to 2.8\% (0–4 years) – an extremely concerning finding. Males had higher success than females (32.6\% vs 26.1\%).
+
+\subsection{Outcomes by TB Type}
+Among patients with documented EPTB subtypes, success rates were very low: pleural TB 0.2\%, lymphadenitis 1.9\%, miliary TB 0.9\%. This likely reflects under‑reporting of outcomes rather than true failure, but requires urgent investigation.
+
+\section{High‑Risk Groups}
+
+\subsection{Prevalence and Treatment Success}
+\begin{table}[h]
+\centering
+\caption{High‑risk groups – prevalence and treatment success}
+\begin{tabular}{|l|r|r|r|}
+\hline
+\textbf{Risk factor} & \textbf{N} & \textbf{\% of total} & \textbf{Treatment success (\%)} \\
+\hline
+Prisoner & 1,304 & 15.3 & 36.8 \\
+HIV positive & 1,165 & 13.6 & 26.1 \\
+TB household contact & 747 & 8.7 & 43.2 \\
+Refugee & 100 & 1.2 & 30.0 \\
+Miner & 91 & 1.1 & 27.5 \\
+Malnourished & 0 & 0.0 & – \\
+\hline
+\end{tabular}
+\label{tab:riskgroups}
+\end{table}
+
+Prisoners and household contacts had better‑than‑average success, while HIV‑positive patients had significantly worse outcomes.
+
+\subsection{Mortality by Risk Group}
+HIV‑positive patients had a mortality rate of 10.4\%, more than double the overall 4.7\%. In contrast, prisoners had a low mortality of 1.0\%, likely due to structured healthcare within correctional facilities.
+
+\section{Contact Tracing and TB Preventive Treatment (TPT)}
+
+\subsection{Screening Coverage}
+Among 24,316 contacts identified, 24,127 (99.2\%) were screened for symptoms. TB was diagnosed in 382 contacts (1.6\% of those screened). TST was performed in 9,549 contacts aged ≥5 years, with 1,607 (16.8\%) positive.
+
+\subsection{TPT Initiation and Completion}
+\begin{itemize}
+    \item \textbf{Under‑5 years:} 1,394 eligible, 1,301 (93.4\%) started TPT, 800 (61.5\%) completed.
+    \item \textbf{≥5 years:} 22,922 eligible, 1,577 (6.9\%) started TPT, 1,114 (70.6\% of starters) completed.
+\end{itemize}
+While child TPT coverage is excellent, adult coverage is critically low (6.9\%). This represents a major missed prevention opportunity.
+
+\subsection{TPT Outcomes}
+Among those who started TPT (2,878 total), 66.5\% completed, 0.4\% developed active TB, and 0.1\% were lost to follow‑up. Negative values for side effects (e.g., –15 in under‑5s) indicate data entry errors.
+
+\section{Predictive Modeling}
+
+We built machine learning models (Random Forest, LightGBM, XGBoost) to predict three key adverse outcomes: death, loss to follow‑up (LTFU), and HIV co‑infection. SHAP analysis and odds ratios were used to identify important predictors.
+
+\subsection{Predicting Death (4.73\% of cases)}
+\begin{itemize}
+    \item \textbf{Best model:} LightGBM (AUC = 0.794, F1 = 0.257)
+    \item \textbf{Top SHAP features:} age, BMI at treatment start, weight at start, height, referral source, CHW follow‑up.
+    \item \textbf{Odds ratios (significant):} Increasing age (OR=1.90), HIV positive (OR=1.51), treatment regimen (OR=1.54) increased death risk; prisoner (OR=0.59), CHW follow‑up (OR=0.57), and DR‑TB (OR=0.45) were protective.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{shap_died.png}
+\caption{SHAP summary plot for death prediction. Age and BMI at treatment start have the strongest impact on model output.}
+\label{fig:shap_died}
+\end{figure}
+
+\subsection{Predicting LTFU (1.92\%)}
+\begin{itemize}
+    \item \textbf{Best model:} LightGBM (AUC = 0.724, F1 = 0.169)
+    \item \textbf{Top SHAP features:} age, BMI start, height, month, weight start.
+    \item \textbf{Odds ratios:} Month (OR=1.61), HIV positive (OR=1.68), treatment regimen (OR=1.48) increased LTFU; age (OR=0.64) and prisoner (OR=0.73) decreased LTFU.
+\end{itemize}
+
+\subsection{Predicting HIV Co‑infection (13.6\%)}
+\begin{itemize}
+    \item \textbf{Best model:} LightGBM after SMOTE (AUC = 0.717, F1 = 0.344)
+    \item \textbf{Top SHAP features:} age, sex, CHW follow‑up, DST result, bacteriological confirmation.
+    \item \textbf{Odds ratios:} Age (OR=1.28), nutrition support (OR=1.16), WHO category (OR=1.12) increased HIV risk; female sex (OR=0.82), prisoner (OR=0.80), and CHW follow‑up (OR=0.84) were protective.
+\end{itemize}
+
+\section{Geospatial and Cluster Analysis}
+
+\subsection{District Clusters (PCA)}
+Using case counts, mortality, LTFU, HIV rate, and DR‑TB rate, districts were grouped into three clusters (Figure~\ref{fig:district_clusters}):
+
+\begin{table}[h]
+\centering
+\caption{District cluster characteristics (mean values)}
+\begin{tabular}{|l|r|r|r|r|r|}
+\hline
+\textbf{Cluster} & \textbf{Patients/district} & \textbf{Mortality (\%)} & \textbf{LTFU (\%)} & \textbf{HIV (\%)} & \textbf{DR (\%)} \\
+\hline
+0 & 767 & 3.71 & 2.24 & 14.61 & 1.56 \\
+1 & 203 & 3.91 & 1.21 & 11.27 & 0.80 \\
+2 & 167 & \textbf{8.16} & 1.80 & 13.86 & 0.30 \\
+\hline
+\end{tabular}
+\end{table}
+
+Cluster 2 has a mortality rate twice that of other clusters and should be a priority for intensified case management.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.8\textwidth]{district_pca_clusters.png}
+\caption{PCA plot of district clusters based on TB burden and outcome indicators.}
+\label{fig:district_clusters}
+\end{figure}
+
+\subsection{Diagnostic Delay Clusters}
+Using days to diagnosis (dnt), month, age, BMI, bacteriological confirmation, site of disease, and WHO category, three patient clusters emerged:
+
+\begin{itemize}
+    \item \textbf{Cluster 0:} Young (32.8 yrs), high bacteriological confirmation (93\%), mostly pulmonary – early diagnosis.
+    \item \textbf{Cluster 1:} Older (39.6 yrs), zero bacteriological confirmation, all extra‑pulmonary – diagnostic challenges.
+    \item \textbf{Cluster 2:} Oldest (41.5 yrs), low confirmation (16\%), mostly extra‑pulmonary, WHO category 1 – severe/delayed.
+\end{itemize}
+
+These clusters highlight the need for improved diagnostic algorithms for extra‑pulmonary TB and older adults.
+
+
+\section{TB Smart Decision Support System (TB‑SDSS) – Work in Progress}
+
+Building on the findings of this retrospective analysis, I am currently developing an **intelligent, real‑time decision support system** for Rwanda’s TB program. The TB‑SDSS aims to replace manual, delayed reporting with an automated, live dashboard that integrates data cleaning, analytics, machine learning risk scoring, early warning alerts, and WHO‑compliant reporting. The system is designed for multiple user roles (national officers, district officers, clinicians, administrators) and will be deployed as a web application.
+
+\subsection{System Overview}
+The TB‑SDSS follows a six‑step automated pipeline:
+
+\begin{enumerate}
+    \item \textbf{Data upload:} A district health officer uploads a CSV or Excel file. The system validates the file (date formats, plausible ages, required columns), performs automatic cleaning, and stores the clean data in a PostgreSQL database.
+    \item \textbf{Automatic analytics:} After each upload, an analytics engine recalculates key performance indicators (KPIs): mortality rate, LTFU rate, treatment success rate, district burden, monthly trends, HIV co‑infection rate, drug resistance rate, and age/sex breakdowns. These appear instantly on the dashboard.
+    \item \textbf{Machine learning risk scoring:} Three trained LightGBM models (death, LTFU, HIV co‑infection) assign each patient a risk score (0–1). Patients with high risk scores (e.g., death risk >0.7) are flagged for clinical review.
+    \item \textbf{Early warning alerts:} An hourly scheduler checks for danger signals: a 50\% increase in monthly cases, mortality >8\%, LTFU >5\%, or rising DR‑TB. When thresholds are crossed, email alerts are automatically sent to responsible officers.
+    \item \textbf{Automated reporting:} Every week, month, and quarter, the system generates professional PDF and Excel reports formatted to WHO standards, including tables, charts, and KPI summaries. Reports are available for download from the dashboard.
+    \item \textbf{Unified dashboard:} Authorised users log in to view role‑specific dashboards: national KPIs, district maps, active alerts, high‑risk patient lists, and downloadable reports.
+\end{enumerate}
+
+\subsection{User Roles and Access Control}
+\begin{table}[h]
+\centering
+\caption{TB‑SDSS user roles and permissions}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{User} & \textbf{Responsibilities / Access} \\
+\hline
+National officer & Full national data, all districts, all reports, alert management \\
+District officer & Only their district’s data, upload files, view district alerts \\
+Clinician & Individual patient risk scores, clinical flags, patient lists \\
+Administrator & User management, system settings, audit logs \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Technical Architecture}
+The system is built on a modern, scalable stack:
+\begin{itemize}
+    \item \textbf{Frontend:} React.js dashboard with role‑based views.
+    \item \textbf{Backend API:} FastAPI (Python) with JWT authentication.
+    \item \textbf{Database:} PostgreSQL (relational data) + Redis (caching for real‑time alerts).
+    \item \textbf{ETL pipeline:} Pandas / Pydantic for validation and cleaning.
+    \item \textbf{ML models:} LightGBM models serialised with ONNX or Pickle, served via a dedicated scoring microservice.
+    \item \textbf{Schedulers:} Celery Beat for hourly alerts and periodic report generation.
+    \item \textbf{Notifications:} SMTP/email integration for alerts.
+    \item \textbf{Reporting:} ReportLab (PDF) and openpyxl (Excel) with pre‑designed templates.
+\end{itemize}
+
+\subsection{Data Flow Diagram}
+\begin{verbatim}
+Officer logs in
+      ↓
+JWT token issued (proves identity)
+      ↓
+Officer uploads CSV file
+      ↓
+ETL pipeline cleans and saves data to PostgreSQL
+      ↓
+Analytics engine calculates KPIs → appears on dashboard
+      ↓
+ML models score each patient → risk flags saved to database
+      ↓
+Early warning detector runs every hour → emails sent if thresholds crossed
+      ↓
+Report generator runs every week → PDF saved and available to download
+\end{verbatim}
+
+\subsection{Problem Addressed}
+Currently, TB data in many programs remain in static Excel files on local computers. By the time a report reaches the national level, it is often three months old. A mortality spike in one district can go unnoticed for weeks. The TB‑SDSS makes data \emph{live}, analysis \emph{automatic}, alerts \emph{instant}, and reports \emph{effortless} – enabling decision makers to act on real information in real time.
+
+\subsection{Current Status and Next Steps}
+The system is under active development. As of this report:
+\begin{itemize}
+    \item \textbf{Completed:} Data cleaning pipeline, PostgreSQL schema, LightGBM model training and serialisation, basic dashboard mockups.
+    \item \textbf{In progress:} Full API implementation, JWT authentication, alert scheduler, PDF report generator.
+    \item \textbf{Planned:} Pilot deployment in three districts (Nyarugenge, Rwamagana, Gasabo) by Q3 2025, followed by national rollout.
+\end{itemize}
+The TB‑SDSS will be open‑sourced and documented to allow adaptation by other TB programs in low‑ and middle‑income countries.
+
+\section{Discussion}
+
+\subsection{Principal Findings}
+This analysis reveals both strengths and critical gaps in Rwanda’s TB programme. Strengths include stable case notification, high bacteriological confirmation, and excellent contact screening coverage. However, the extremely low treatment success rate (30.9\%) and the massive proportion of unknown outcomes (45.2\%) undermine programmatic evaluation. The high mortality among HIV‑positive patients (10.4\%) and the very low adult TPT coverage (6.9\%) are urgent priorities.
+
+\subsection{Comparison with Targets}
+The WHO End TB Strategy targets a treatment success rate of ≥90\%. The observed 30.9\% suggests either systematic under‑reporting of outcomes or true programmatic failure. Given that many patients were classified as “unknown”, improved data capture at the facility level is essential. The TB‑SDSS will enforce outcome validation at data entry and flag missing outcomes automatically.
+
+\subsection{Implications for Practice}
+\begin{enumerate}
+    \item \textbf{Outcome documentation:} Strengthen electronic recording of treatment outcomes, especially for extra‑pulmonary TB and patients transferred out.
+    \item \textbf{Adult TPT:} Launch targeted campaigns to offer TPT to all household contacts aged ≥5 years, addressing barriers such as awareness and drug supply.
+    \item \textbf{HIV‑TB collaboration:} Intensify co‑management, including early ART and enhanced adherence support, to reduce mortality.
+    \item \textbf{High‑mortality districts (Cluster 2):} Deploy rapid response teams to investigate causes of death and improve case management.
+    \item \textbf{Diagnostic algorithms:} Develop and implement guidelines for early diagnosis of extra‑pulmonary TB, including wider use of culture and molecular tests.
+\end{enumerate}
+
+\section{Limitations}
+\begin{itemize}
+    \item High proportion of missing or unknown outcomes limits causal inference.
+    \item No population denominator data were available, so incidence rates could not be calculated.
+    \item The dataset lacked a variable for “contacts traced”, so screening coverage may be overestimated.
+    \item Negative values in TPT side effects indicate data entry errors that could not be corrected.
+    \item Predictive models suffered from class imbalance, resulting in low F1 scores; they should be used for risk stratification, not individual prognosis.
+\end{itemize}
+
+\section{Conclusion}
+Rwanda’s TB programme has achieved stable case notification and high contact screening coverage, but major gaps in treatment outcome documentation and adult TPT uptake must be addressed. The high mortality among HIV‑positive patients and in certain districts requires urgent programmatic action. Enhanced data quality, targeted interventions for high‑risk groups, and scale‑up of adult preventive therapy are recommended to move towards End TB targets.
+
+The development of the TB Smart Decision Support System (TB‑SDSS) represents a concrete step toward addressing these gaps. By automating data cleaning, real‑time analytics, ML‑based risk scoring, and early warning alerts, the system will enable evidence‑based, timely decisions at all levels of the TB program. Pilot testing is expected to begin in 2025.
+
+\section*{Acknowledgements}
+We thank the Rwanda Biomedical Centre (RBC) and the Ministry of Health for providing the data. The analysis team acknowledges the support of the TB Deep Analysis project.
+
+% =========================================================================
+% REFERENCES (placed before appendix, standard format)
+% =========================================================================
+\section*{References}
+\begin{thebibliography}{99}
+
+\bibitem{who2023}
+World Health Organization.
+\emph{Global Tuberculosis Report 2023}.
+Geneva: World Health Organization, 2023.
+
+\bibitem{who2024}
+World Health Organization.
+\emph{Global Tuberculosis Report 2024}.
+Geneva: World Health Organization, 2024.
+
+\bibitem{whoendtb}
+World Health Organization.
+\emph{The End TB Strategy}.
+Geneva: World Health Organization, 2015.
+
+\bibitem{stopTB2016}
+Stop TB Partnership.
+\emph{The Global Plan to End TB 2016--2020}.
+Geneva: Stop TB Partnership, 2015.
+
+\bibitem{liyew2025}
+Liyew AM, Gebreyohannes EA, Python A, et al.
+``Mapping tuberculosis prevalence in Africa using a Bayesian geospatial analysis.''
+\emph{International Journal of Infectious Diseases}, 2025.
+
+\bibitem{rbc2025}
+Rwanda Biomedical Centre.
+\emph{Rwanda's Commitment to Ending TB: Progress, Innovation, and Impact}.
+Kigali: RBC, 2025.
+
+\bibitem{rbcnsp2019}
+Rwanda Biomedical Centre.
+\emph{Tuberculosis and Lung Diseases National Strategic Plan 2019--2024}.
+Kigali: RBC, 2019.
+
+\bibitem{rbc2026}
+Rwanda Biomedical Centre.
+``Tuberculosis.''
+\emph{Rwanda Country Coordinating Mechanism}, 2026.
+
+\bibitem{habimana2023}
+Habimana-Mucyo Y, et al.
+``Continuous surveillance of drug-resistant TB burden in Rwanda: a retrospective cross-sectional study.''
+\emph{International Health}, 2023, 15(4):357--364.
+
+\bibitem{ke2017}
+Ke G, Meng Q, Finley T, et al.
+``LightGBM: A highly efficient gradient boosting decision tree.''
+\emph{Advances in Neural Information Processing Systems}, 2017, 30:3146--3154.
+
+\bibitem{lundberg2017}
+Lundberg SM, Lee SI.
+``A unified approach to interpreting model predictions.''
+\emph{Advances in Neural Information Processing Systems}, 2017, 30:4765--4774.
+
+\bibitem{rodrigues2024}
+Rodrigues MMS, Barreto-Duarte B, Vinhaes CL, et al.
+``Machine learning algorithms using national registry data to predict loss to follow-up during tuberculosis treatment.''
+\emph{BMC Public Health}, 2024, 24.
+
+\bibitem{chaves2025}
+Chaves J, et al.
+``Explainable machine learning for predicting clinical outcomes in HIV/TB co-infection.''
+\emph{BMC Infectious Diseases}, 2025.
+
+\bibitem{chawla2002}
+Chawla NV, Bowyer KW, Hall LO, Kegelmeyer WP.
+``SMOTE: Synthetic Minority Over-sampling Technique.''
+\emph{Journal of Artificial Intelligence Research}, 2002, 16:321--357.
+
+\bibitem{ngabonziza2026}
+Ngabonziza JCS, Suleiman K, Mohamed NS, et al.
+``Implementation and evaluation of a community health workers-led digital integrated diseases screening system to provide healthcare for patients at community level in Rwanda.''
+\emph{EBioMedicine}, 2026, 125:106168.
+
+\bibitem{github2025}
+FonyaBrandone.
+\emph{Optimizing health facilities distribution in Rwanda: A data-driven approach}.
+GitHub Repository, 2025.
+
+\bibitem{kit2025}
+KIT Institute.
+``GIS for TB Prevention Workshop.''
+\emph{LinkedIn}, January 2025.
+
+\bibitem{tuyishime2024}
+Tuyishime A.
+``Rwanda makes progress in fight against tuberculosis.''
+\emph{Xinhua News}, 23 March 2024.
+
+\bibitem{nliwasa2021}
+Nliwasa M, et al.
+``Tuberculosis case notifications in Malawi have strong seasonal and weather-related trends.''
+\emph{Scientific Reports}, 2021, 11:4621.
+
+\bibitem{telisinghe2016}
+Telisinghe L, et al.
+``HIV and tuberculosis in prisons in sub-Saharan Africa.''
+\emph{The Lancet}, 2016.
+
+\bibitem{rutaziga2022}
+Rutaziga J.
+``Tuberculosis treatment and factors associated with unsuccessful tuberculosis treatment outcome among TB/HIV co-infected patients in Rwanda.''
+\emph{Rwanda Journal of Medicine and Health Sciences}, 2022.
+
+\end{thebibliography}
+
+% =========================================================================
+% APPENDIX (after references)
+% =========================================================================
+\appendix
+\section{Supplementary Tables}
+
+\begin{table}[h]
+\centering
+\caption{TPT column sums (raw counts)}
+\begin{tabular}{|l|r|}
+\hline
+\textbf{Variable} & \textbf{Count} \\
+\hline
+tpt\_started\_u2 & 518 \\
+tpt\_started\_2to5 & 783 \\
+tpt\_completed\_u5 & 800 \\
+tpt\_ltfu\_u5 & 4 \\
+tpt\_died\_u5 & 1 \\
+tpt\_se\_u5 & –15 \\
+tpt\_active\_tb\_u5 & 10 \\
+tpt\_started\_5plus & 1,577 \\
+tpt\_completed\_5plus & 1,114 \\
+tpt\_active\_tb\_5plus & 1 \\
+tpt\_se\_5plus & 1 \\
+\hline
+\end{tabular}
+\label{app:tpt}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Model performance comparison (mean cross‑validation)}
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Outcome} & \textbf{Model} & \textbf{AUC} & \textbf{F1} \\
+\hline
+Died & LightGBM & 0.794 & 0.257 \\
+LTFU & LightGBM & 0.724 & 0.169 \\
+HIV positive & LightGBM (SMOTE) & 0.717 & 0.344 \\
+\hline
+\end{tabular}
+\end{table}
+
+\section*{List of Abbreviations}
+\begin{tabular}{l l}
+ART & Antiretroviral Therapy \\
+AUC & Area Under the Curve \\
+BMI & Body Mass Index \\
+CHW & Community Health Worker \\
+CSV & Comma-Separated Values \\
+DNT & Days to Diagnosis (diagnostic delay) \\
+DR-TB & Drug-Resistant Tuberculosis \\
+DS-TB & Drug-Susceptible Tuberculosis \\
+DST & Drug Susceptibility Testing \\
+EPTB & Extra-Pulmonary Tuberculosis \\
+ETL & Extract, Transform, Load \\
+F1 & F1 Score (harmonic mean of precision and recall) \\
+FY & Fiscal Year \\
+GIS & Geographic Information System \\
+HIV & Human Immunodeficiency Virus \\
+HRG & High-Risk Group \\
+JWT & JSON Web Token \\
+KPI & Key Performance Indicator \\
+LAM & Lipoarabinomannan (TB LAM test) \\
+LightGBM & Light Gradient Boosting Machine \\
+LTFU & Loss to Follow-Up \\
+ML & Machine Learning \\
+MWRD & Molecular Weighted Rapid Diagnostics \\
+OR & Odds Ratio \\
+PCA & Principal Component Analysis \\
+PDF & Portable Document Format \\
+PostgreSQL & Postgres Database Management System \\
+Q1/Q3 & First/Third Quarter \\
+RBC & Rwanda Biomedical Centre \\
+ROC & Receiver Operating Characteristic \\
+SDSS & Smart Decision Support System \\
+SHAP & SHapley Additive exPlanations \\
+SMOTE & Synthetic Minority Over-sampling Technique \\
+TB & Tuberculosis \\
+TPT & TB Preventive Treatment \\
+TST & Tuberculin Skin Test \\
+WHO & World Health Organization \\
+XGBoost & Extreme Gradient Boosting \\
+Xpert & Xpert MTB/RIF (molecular test) \\
+\end{tabular}
+
+\end{document}
